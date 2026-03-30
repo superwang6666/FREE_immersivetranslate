@@ -1,0 +1,32 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(dotnet --version)",
+      "Bash(dotnet sdk:*)",
+      "Bash(dotnet new:*)",
+      "Bash(\"/c/Program Files/dotnet/dotnet.exe\" --version)",
+      "Bash(\"/c/Program Files/dotnet/dotnet.exe\" new winforms -n LiteTrans -o /d/translater --no-restore)",
+      "Bash(gh api:*)",
+      "WebFetch(domain:github.com)",
+      "WebFetch(domain:raw.githubusercontent.com)",
+      "WebFetch(domain:api.github.com)",
+      "Read(//c/Users/wxg66/.claude/skills/cc-statusline/**)",
+      "Bash(bash scripts/activate_preset_statusline.sh developer aurora classic \"$HOME/.claude/statusline.sh\")",
+      "Read(//c/Program Files/Git/bin/**)",
+      "Read(//c/Program Files \\(x86\\)/Git/bin/**)",
+      "Bash(bash \"$HOME/.claude/statusline.sh\" developer aurora classic)",
+      "Bash(test:*)",
+      "Bash(\"C:\\\\Program Files\\\\Git\\\\bin\\\\bash.exe\" \"$HOME/.claude/statusline.sh\" \"developer\" \"aurora\" \"classic\")",
+      "Bash(jq:*)",
+      "Bash(\"$HOME/.claude/jq.exe\" --version)",
+      "Bash(\"C:\\\\Program Files\\\\Git\\\\bin\\\\bash.exe\" \"C:\\\\Users\\\\wxg66\\\\.claude\\\\statusline.sh\" \"developer\" \"aurora\" \"classic\")",
+      "WebFetch(domain:qjjx.qq.com)",
+      "Bash(curl -s \"https://api.github.com/repos/luongnv89/claude-howto\")",
+      "Bash(curl -s \"https://raw.githubusercontent.com/luongnv89/claude-howto/main/README.md\")",
+      "Bash(curl -s --max-time 15 \"https://api.github.com/repos/luongnv89/claude-howto\" -o /tmp/repo.json)",
+      "Bash(echo \"exit: $?\")",
+      "Bash(python3 -c \":*)",
+      "Bash(dotnet build:*)"
+    ]
+  }
+}

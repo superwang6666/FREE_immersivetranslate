@@ -1,0 +1,14 @@
+D:\translater\bin\Release\net6.0-windows\LiteTrans.exe
+D:\translater\bin\Release\net6.0-windows\LiteTrans.deps.json
+D:\translater\bin\Release\net6.0-windows\LiteTrans.runtimeconfig.json
+D:\translater\bin\Release\net6.0-windows\LiteTrans.dll
+D:\translater\bin\Release\net6.0-windows\LiteTrans.pdb
+D:\translater\obj\Release\net6.0-windows\LiteTrans.GeneratedMSBuildEditorConfig.editorconfig
+D:\translater\obj\Release\net6.0-windows\LiteTrans.AssemblyInfoInputs.cache
+D:\translater\obj\Release\net6.0-windows\LiteTrans.AssemblyInfo.cs
+D:\translater\obj\Release\net6.0-windows\LiteTrans.csproj.CoreCompileInputs.cache
+D:\translater\obj\Release\net6.0-windows\LiteTrans.dll
+D:\translater\obj\Release\net6.0-windows\refint\LiteTrans.dll
+D:\translater\obj\Release\net6.0-windows\LiteTrans.pdb
+D:\translater\obj\Release\net6.0-windows\LiteTrans.genruntimeconfig.cache
+D:\translater\obj\Release\net6.0-windows\ref\LiteTrans.dll
