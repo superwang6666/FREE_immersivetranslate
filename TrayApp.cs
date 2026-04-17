@@ -1,238 +1,341 @@
 using System;
-using System.Drawing;
-using System.Drawing.Drawing2D;
-using System.Drawing.Text;
 using System.Net.Http;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
-
 
 namespace LiteTrans;
 
 /// <summary>
-/// The application's "main window" — an ApplicationContext with no visible
-/// form, living entirely in the system tray via NotifyIcon.
+/// MU觉醒文案生成器 — 系统托盘应用。
+/// 按下 Ctrl+3 后读取选中文本，调用 Claude API 生成游戏文案，并粘贴回原位。
 /// </summary>
 public sealed class TrayApp : ApplicationContext
 {
-    private readonly NotifyIcon   _tray;
-    private readonly KeyboardHook _hook;
-    private readonly Icon         _trayIcon;
+    private readonly TrayIconManager _trayIconManager;
+    private readonly HotkeyManager _hotkeyManager;
+    private bool _busy;
 
-    // A hidden form is needed so that BeginInvoke (posted from the hook callback)
-    // has a valid Win32 HWND to post WM_APP messages to.
-    private readonly Form _hiddenForm;
+    // Timing constants for window operations
+    private const int CLIPBOARD_SETTLE_MS = 100;  // Delay after clipboard operations
+    private const int PASTE_COMPLETE_DELAY_MS = 400;  // Delay after paste operations
 
-    [DllImport("user32.dll")] private static extern bool DestroyIcon(IntPtr hIcon);
+    // ── Constructor ───────────────────────────────────────────────────────────
 
     public TrayApp()
     {
-        // ── App icon ──────────────────────────────────────────────────────────
-        _trayIcon = CreateTrayIcon();
+        _trayIconManager = new TrayIconManager();
+        _hotkeyManager = new HotkeyManager();
 
-        // ── Hidden pump form ──────────────────────────────────────────────────
-        _hiddenForm = new Form
+        // Wire up events
+        _hotkeyManager.HotKeyPressed += OnHotKeyPressed;
+        _trayIconManager.SettingsClicked += OnOpenSettings;
+        _trayIconManager.ExitClicked += OnExit;
+
+        // Load settings and register hotkey
+        var settings = SettingsManager.Load();
+        Logger.Log($"加载设置: UseCustomHotkey={settings.UseCustomHotkey}, Modifiers={settings.HotkeyModifiers}, Key={settings.HotkeyKeyName}");
+        
+        // Ensure settings are saved with defaults if file didn't exist
+        SettingsManager.Save(settings);
+        
+        _hotkeyManager.UpdateHotkey(settings);
+
+        Logger.Log("MU觉醒生成器已启动。");
+    }
+
+    private static GenerationMode DetectModeFromText(string text, GenerationMode fallback)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return fallback;
+
+        string lower = text.ToLowerInvariant();
+
+        // 优先检查描述类关键词
+        if (ContainsAny(lower, "物品描述", "装备描述", "道具描述", "描述", "介绍", "说明"))
+            return GenerationMode.ItemDescription;
+
+        // 检查技能名称关键词
+        if (ContainsAny(lower, "技能名称", "技能名", "技能名字", "技能"))
+            return GenerationMode.SkillName;
+
+        // 检查物品名称关键词
+        if (ContainsAny(lower, "物品名称", "物品名", "装备名称", "装备名", "道具名称", "道具名", "名称", "名字"))
+            return GenerationMode.ItemName;
+
+        return fallback;
+    }
+
+    private static string RemoveModeHint(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return string.Empty;
+
+        string result = text;
+        foreach (string token in new[]
         {
-            ShowInTaskbar = false,
-            WindowState   = FormWindowState.Minimized,
-            FormBorderStyle = FormBorderStyle.None,
-            Size = new Size(1, 1),
-            Icon = _trayIcon,
-        };
-        _hiddenForm.Load += (_, _) => _hiddenForm.Hide();
-        _hiddenForm.Show(); // creates the HWND
-        _hiddenForm.Hide();
-
-        // ── Tray icon ─────────────────────────────────────────────────────────
-        var menu = new ContextMenuStrip();
-        menu.Items.Add("Set API Key", null, OnSetApiKey);
-        menu.Items.Add(new ToolStripSeparator());
-        menu.Items.Add("Exit", null, OnExit);
-
-        _tray = new NotifyIcon
+            "技能名称", "技能名", "技能名字", "技能",
+            "物品描述", "装备描述", "道具描述", "描述", "介绍", "说明",
+            "物品名称", "物品名", "装备名称", "装备名", "道具名称", "道具名", "名称", "名字"
+        })
         {
-            Icon             = _trayIcon,
-            Text             = "LiteTrans",
-            ContextMenuStrip = menu,
-            Visible          = true
-        };
+            result = result.Replace(token, string.Empty, StringComparison.OrdinalIgnoreCase);
+        }
 
-        // ── Keyboard hook ─────────────────────────────────────────────────────
-        _hook = new KeyboardHook();
-        _hook.TripleSpaceDetected += OnTripleSpaceDetected;
-        _hook.Install();
-
-        Logger.Log($"Hook installed.");
+        return NormalizeWhitespace(result);
     }
 
-    // ── Icon creation ─────────────────────────────────────────────────────────
+    private static string NormalizeWhitespace(string text) =>
+        string.Join(' ', text.Split(new[] { ' ', '\t', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries));
 
-    private static Icon CreateTrayIcon()
+    private static bool ContainsAny(string source, params string[] values)
     {
-        using var bmp = new Bitmap(32, 32);
-        using var g = Graphics.FromImage(bmp);
-        g.SmoothingMode      = SmoothingMode.AntiAlias;
-        g.TextRenderingHint  = TextRenderingHint.AntiAliasGridFit;
+        foreach (string value in values)
+        {
+            if (source.Contains(value, StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
 
-        // Blue rounded-square background
-        var bg = Color.FromArgb(0x29, 0x62, 0xFF);
-        using var brush = new SolidBrush(bg);
-        using var path  = new GraphicsPath();
-        int r = 6;
-        path.AddArc(0, 0, r * 2, r * 2, 180, 90);
-        path.AddArc(32 - r * 2, 0, r * 2, r * 2, 270, 90);
-        path.AddArc(32 - r * 2, 32 - r * 2, r * 2, r * 2, 0, 90);
-        path.AddArc(0, 32 - r * 2, r * 2, r * 2, 90, 90);
-        path.CloseFigure();
-        g.FillPath(brush, path);
-
-        // White "T" centered
-        using var font = new Font("Segoe UI", 18f, FontStyle.Bold, GraphicsUnit.Pixel);
-        using var white = new SolidBrush(Color.White);
-        var fmt = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
-        g.DrawString("T", font, white, new RectangleF(0, 1, 32, 32), fmt);
-
-        IntPtr hIcon = bmp.GetHicon();
-        var icon = (Icon)Icon.FromHandle(hIcon).Clone();
-        DestroyIcon(hIcon);
-        return icon;
+        return false;
     }
 
-    // ── Win32 diagnostics ────────────────────────────────────────────────────
+    // ── Generation pipeline ───────────────────────────────────────────────────
 
-    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
-    [DllImport("user32.dll", CharSet = CharSet.Auto)]
-    private static extern int GetWindowText(IntPtr hWnd, StringBuilder lpString, int nMaxCount);
-
-    private static string ForegroundWindowTitle()
+    private async void OnHotKeyPressed(object? sender, EventArgs e)
     {
-        var sb = new StringBuilder(256);
-        GetWindowText(GetForegroundWindow(), sb, 256);
-        return sb.ToString();
-    }
+        Logger.Log("OnHotKeyPressed 触发");
+        if (_busy) return;
+        _busy = true;
 
-    // ── Translation pipeline ──────────────────────────────────────────────────
+        // Remember target window BEFORE any async work
+        IntPtr targetWindow = WindowOperations.GetForegroundWindowHandle();
 
-    private async void OnTripleSpaceDetected(object? sender, EventArgs e)
-    {
-        Logger.Log("OnTripleSpaceDetected fired");
-        _tray.Text = "LiteTrans";  // reset tooltip
-
-        using var anim = new TranslationAnimation();
-
+        string? savedClipboard = null;
         try
         {
-            // [Step 1] Yield so hook callback returns and space #3 reaches target app first.
-            Logger.Log($"[1] Hook fired. Yielding 30ms. foreground='{ForegroundWindowTitle()}'");
-            await Task.Delay(30);
+            // [1] Save current clipboard, then clear it (so we can detect if Ctrl+C actually works)
+            savedClipboard = Clipboard.ContainsText() ? Clipboard.GetText() : null;
+            ClipboardClear();
 
-            // [Step 2] Try UI Automation first (no clipboard, works for most apps).
-            Logger.Log("[2] Reading text via UI Automation...");
-            var (uiaText, uiaMethod) = UiaTextReader.GetFocusedText();
-            Logger.Log($"[2] UIA method='{uiaMethod}' len={uiaText?.Length ?? 0}");
+            // [2] Copy selected text from target window
+            await WindowOperations.CopySelectedTextFromWindow(targetWindow);
 
-            string? sourceText = uiaText?.TrimEnd();
-
-            // [Step 3] Erase the 3 spaces from the input field.
-            Logger.Log("[3] Sending 3 backspaces...");
-            InputSimulator.SendBackspaces(3);
-
-            if (string.IsNullOrWhiteSpace(sourceText))
+            string keyword = Clipboard.ContainsText() ? Clipboard.GetText().Trim() : string.Empty;
+            Logger.Log($"剪贴板读取结果: [{keyword}]（长度={keyword.Length}）");
+            if (string.IsNullOrEmpty(keyword))
             {
-                Logger.Log("[3] FAIL: no text found in focused element.");
-                ShowBalloon("读取失败", "请确保光标在文字输入框内", ToolTipIcon.Warning);
+                // Restore original clipboard before returning
+                if (savedClipboard != null) ClipboardSetText(savedClipboard);
+                _trayIconManager.ShowBalloon("未选中文本", "请先选中关键词再按 Ctrl+3", ToolTipIcon.Warning);
+                Logger.Log("keyword 为空，已退出");
                 return;
             }
 
-            // [Step 4] Check API key.
+            // [3] Check API key
             AppSettings settings = SettingsManager.Load();
             if (string.IsNullOrWhiteSpace(settings.ApiKey))
             {
-                Logger.Log("[4] FAIL: no API key configured.");
-                ShowBalloon("未设置 API Key", "右键托盘图标 → Set API Key", ToolTipIcon.Error);
+                _trayIconManager.ShowBalloon("未设置 API Key", "右键托盘图标 → 设置...", ToolTipIcon.Error);
                 return;
             }
-            Logger.Log("[4] API key OK.");
 
-            // [Step 5] Move caret to end, start animation.
-            Logger.Log("[5] Sending End key, starting animation...");
-            InputSimulator.SendEnd();
-            anim.Start();
+            var mode = TextProcessor.DetectModeFromText(keyword, settings.CurrentMode);
+            var generationText = TextProcessor.RemoveModeHint(keyword);
+            if (string.IsNullOrWhiteSpace(generationText))
+                generationText = keyword;
 
-            // [Step 6] Call DeepSeek API.
-            Logger.Log("[6] Calling DeepSeek...");
-            string translated = await DeepSeekClient.TranslateAsync(sourceText, settings.ApiKey);
-            Logger.Log($"[6] Got translation: [{translated}]");
+            Logger.Log($"生成中 mode={mode} keyword=[{generationText}] 原文=[{keyword}]");
+            _trayIconManager.SetStatusText("MU觉醒生成器 — 生成中...");
 
-            // [Step 7] Write translation back.
-            //   Path A — UIA ValuePattern: works in WinUI 3 Notepad and most native apps.
-            //            Replaces entire field content directly, no SendInput needed.
-            //   Path B — keyboard injection fallback: works in Electron, browsers, Win32.
-            //            Erases old text via backspaces then types translation via KEYEVENTF_UNICODE.
-            Logger.Log("[7] Stopping animation...");
-            await anim.StopAsync();
+            // [4] Call Claude API
+            string result = await TextProcessor.GenerateTextAsync(generationText, mode, settings);
+            Logger.Log($"生成结果: [{result}]");
 
-            Logger.Log("[7] Trying UIA ValuePattern write...");
-            var (setOk, setMethod) = UiaTextReader.TrySetFocusedValue(translated);
-            Logger.Log($"[7] UIA write: method='{setMethod}' success={setOk}");
-
-            if (!setOk)
+            // [5] Restore focus to original window, then paste
+            if (!ClipboardSetText(result))
             {
-                int charsToErase = anim.CharsAdded + sourceText.Length;
-                Logger.Log($"[7] Keyboard fallback: erasing {charsToErase} chars, then typing {translated.Length} chars...");
-                InputSimulator.SendBackspaces(charsToErase);
-                InputSimulator.SendString(translated);
+                _trayIconManager.ShowBalloon("剪贴板写入失败", "请稍候再试，或关闭其它可能占用剪贴板的程序。", ToolTipIcon.Error);
+                return;
             }
-            Logger.Log("[7] Done.");
+
+            await Task.Delay(CLIPBOARD_SETTLE_MS); // give clipboard a moment to settle
+            WindowOperations.PasteResultToWindow(targetWindow, result);
+
+            // [6] Restore clipboard after paste completes
+            await Task.Delay(PASTE_COMPLETE_DELAY_MS);
+            if (savedClipboard != null)
+                ClipboardSetText(savedClipboard);
+            else
+                ClipboardClear();
+
+            _trayIconManager.ShowBalloon("生成完成", result, ToolTipIcon.Info);
+        }
+        catch (HttpRequestException ex)
+        {
+            Logger.Log($"HttpRequestException: {ex.Message}");
+            _trayIconManager.ShowBalloon("API 请求失败", ex.Message, ToolTipIcon.Error);
         }
         catch (Exception ex)
         {
-            await anim.StopAsync();
-            InputSimulator.SendBackspaces(anim.CharsAdded);
-            if (ex is HttpRequestException)
-            {
-                Logger.Log($"HttpRequestException: {ex.Message}");
-                ShowBalloon("网络错误", ex.Message, ToolTipIcon.Error);
-            }
-            else
-            {
-                Logger.Log($"Exception: {ex}");
-                ShowBalloon("LiteTrans 出错", ex.Message, ToolTipIcon.Error);
-            }
+            Logger.Log($"Exception: {ex}");
+            _trayIconManager.ShowBalloon("生成出错", ex.Message, ToolTipIcon.Error);
+        }
+        finally
+        {
+            _trayIconManager.SetStatusText("MU觉醒生成器");
+            _busy = false;
         }
     }
 
-    // ── Tray menu actions ─────────────────────────────────────────────────────
+    // ── Menu actions ──────────────────────────────────────────────────────────
 
-    private void OnSetApiKey(object? sender, EventArgs e)
+    private void OnOpenSettings(object? sender, EventArgs e)
     {
         using var form = new ApiKeyForm();
-        form.ShowDialog(_hiddenForm);
+        if (form.ShowDialog() == DialogResult.OK)
+        {
+            // Reload settings and update hotkey after settings dialog closes
+            var settings = SettingsManager.Load();
+            _hotkeyManager.UpdateHotkey(settings);
+        }
     }
 
     private void OnExit(object? sender, EventArgs e)
     {
-        _hook.Uninstall();
-        _tray.Visible = false;
+        _trayIconManager.Dispose();
+        _hotkeyManager.Dispose();
         Application.Exit();
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
-    private void ShowBalloon(string title, string text, ToolTipIcon icon) =>
-        _tray.ShowBalloonTip(4000, title, text, icon);
+    /// <summary>
+    /// Sets clipboard text with retry for transient clipboard locks (0x800401D0).
+    /// </summary>
+    private const uint CF_UNICODETEXT = 13;
+    private const uint GMEM_MOVEABLE = 0x0002;
 
-    protected override void Dispose(bool disposing)
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool OpenClipboard(IntPtr hWndNewOwner);
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool CloseClipboard();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern bool EmptyClipboard();
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern IntPtr SetClipboardData(uint uFormat, IntPtr hMem);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GlobalAlloc(uint uFlags, UIntPtr dwBytes);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GlobalLock(IntPtr hMem);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static extern bool GlobalUnlock(IntPtr hMem);
+
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern IntPtr GlobalFree(IntPtr hMem);
+
+    private static bool ClipboardSetText(string text)
     {
-        if (disposing)
+        const int maxAttempts = 12;
+        const int delayMs = 120;
+        byte[] bytes = Encoding.Unicode.GetBytes(text + "\0");
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
         {
-            _hook.Dispose();
-            _tray.Dispose();
-            _trayIcon.Dispose();
-            _hiddenForm.Dispose();
+            if (!OpenClipboard(IntPtr.Zero))
+            {
+                Logger.Log($"ClipboardSetText attempt {attempt} failed to open clipboard: {Marshal.GetLastWin32Error()}");
+                Thread.Sleep(delayMs);
+                continue;
+            }
+
+            IntPtr hGlobal = IntPtr.Zero;
+            try
+            {
+                if (!EmptyClipboard())
+                {
+                    Logger.Log($"ClipboardSetText attempt {attempt} failed to empty clipboard: {Marshal.GetLastWin32Error()}");
+                    Thread.Sleep(delayMs);
+                    continue;
+                }
+
+                hGlobal = GlobalAlloc(GMEM_MOVEABLE, (UIntPtr)bytes.Length);
+                if (hGlobal == IntPtr.Zero)
+                {
+                    Logger.Log($"ClipboardSetText attempt {attempt} failed to allocate memory: {Marshal.GetLastWin32Error()}");
+                    return false;
+                }
+
+                IntPtr target = GlobalLock(hGlobal);
+                if (target == IntPtr.Zero)
+                {
+                    Logger.Log($"ClipboardSetText attempt {attempt} failed to lock memory: {Marshal.GetLastWin32Error()}");
+                    return false;
+                }
+
+                Marshal.Copy(bytes, 0, target, bytes.Length);
+                GlobalUnlock(hGlobal);
+
+                if (SetClipboardData(CF_UNICODETEXT, hGlobal) == IntPtr.Zero)
+                {
+                    Logger.Log($"ClipboardSetText attempt {attempt} failed to set data: {Marshal.GetLastWin32Error()}");
+                    hGlobal = IntPtr.Zero; // ownership not transferred
+                    Thread.Sleep(delayMs);
+                    continue;
+                }
+
+                hGlobal = IntPtr.Zero; // ownership transferred to clipboard
+                return true;
+            }
+            catch (Exception ex)
+            {
+                Logger.Log($"ClipboardSetText attempt {attempt} unexpected exception: {ex}");
+                Thread.Sleep(delayMs);
+            }
+            finally
+            {
+                if (hGlobal != IntPtr.Zero)
+                    GlobalFree(hGlobal);
+
+                CloseClipboard();
+            }
         }
-        base.Dispose(disposing);
+
+        return false;
+    }
+
+    private static void ClipboardClear()
+    {
+        const int maxAttempts = 8;
+        const int delayMs = 120;
+
+        for (int attempt = 1; attempt <= maxAttempts; attempt++)
+        {
+            if (!OpenClipboard(IntPtr.Zero))
+            {
+                Thread.Sleep(delayMs);
+                continue;
+            }
+
+            try
+            {
+                if (EmptyClipboard())
+                    return;
+            }
+            finally
+            {
+                CloseClipboard();
+            }
+
+            Thread.Sleep(delayMs);
+        }
     }
 }

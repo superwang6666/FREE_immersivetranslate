@@ -4,9 +4,34 @@ using System.Text.Json;
 
 namespace LiteTrans;
 
+public enum GenerationMode
+{
+    ItemName        = 0,  // A: 物品命名
+    SkillName       = 1,  // B: 技能命名
+    ItemDescription = 2,  // C: 物品描述
+}
+
 public record AppSettings
 {
-    public string ApiKey { get; init; } = string.Empty;
+    public string         ApiKey      { get; init; } = string.Empty;
+    public string         BaseUrl     { get; init; } = "https://api.anthropic.com";
+    public string         ModelName   { get; init; } = "claude-3-5-haiku-20241022";
+    public GenerationMode CurrentMode { get; init; } = GenerationMode.ItemName;
+
+    // Hotkey settings
+    public bool           UseCustomHotkey { get; init; } = false;
+    public HotkeyModifier HotkeyModifiers { get; init; } = HotkeyModifier.Control;
+    public string         HotkeyKeyName   { get; init; } = "D3";
+}
+
+[Flags]
+public enum HotkeyModifier
+{
+    None    = 0,
+    Alt     = 1,
+    Control = 2,
+    Shift   = 4,
+    Win     = 8
 }
 
 /// <summary>
