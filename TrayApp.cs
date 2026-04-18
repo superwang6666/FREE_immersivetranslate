@@ -141,7 +141,8 @@ public sealed class TrayApp : ApplicationContext
                 return;
             }
 
-            var mode = TextProcessor.DetectModeFromText(keyword, settings.CurrentMode);
+            _trayIconManager.SetStatusText("MU觉醒生成器 — 识别中...");
+            var mode = await TextProcessor.DetectModeAsync(keyword, settings);
             var generationText = TextProcessor.RemoveModeHint(keyword);
             if (string.IsNullOrWhiteSpace(generationText))
                 generationText = keyword;

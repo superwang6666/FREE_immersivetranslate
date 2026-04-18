@@ -51,7 +51,10 @@ public sealed class TrayIconManager : IDisposable
         var modeA = new ToolStripMenuItem("A — 物品命名", null, (_, _) => SetMode(GenerationMode.ItemName, modeLabel));
         var modeB = new ToolStripMenuItem("B — 技能命名", null, (_, _) => SetMode(GenerationMode.SkillName, modeLabel));
         var modeC = new ToolStripMenuItem("C — 物品描述", null, (_, _) => SetMode(GenerationMode.ItemDescription, modeLabel));
-        modeMenu.DropDownItems.AddRange(new ToolStripItem[] { modeA, modeB, modeC });
+        var modeD = new ToolStripMenuItem("D — 背景故事", null, (_, _) => SetMode(GenerationMode.BackgroundStory, modeLabel));
+        var modeE = new ToolStripMenuItem("E — 活动说明", null, (_, _) => SetMode(GenerationMode.ActivityDescription, modeLabel));
+        var modeF = new ToolStripMenuItem("F — 功能开启说明", null, (_, _) => SetMode(GenerationMode.FeatureUnlockGuide, modeLabel));
+        modeMenu.DropDownItems.AddRange(new ToolStripItem[] { modeA, modeB, modeC, modeD, modeE, modeF });
         menu.Items.Add(modeMenu);
 
         menu.Items.Add(new ToolStripSeparator());
@@ -74,6 +77,9 @@ public sealed class TrayIconManager : IDisposable
         GenerationMode.ItemName => "模式: A-物品命名",
         GenerationMode.SkillName => "模式: B-技能命名",
         GenerationMode.ItemDescription => "模式: C-物品描述",
+        GenerationMode.BackgroundStory => "模式: D-背景故事",
+        GenerationMode.ActivityDescription => "模式: E-活动说明",
+        GenerationMode.FeatureUnlockGuide => "模式: F-功能开启说明",
         _ => "模式: 未知"
     };
 

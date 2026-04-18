@@ -14,6 +14,9 @@ public sealed class ApiKeyForm : Form
     private readonly RadioButton  _modeA;
     private readonly RadioButton  _modeB;
     private readonly RadioButton  _modeC;
+    private readonly RadioButton  _modeD;
+    private readonly RadioButton  _modeE;
+    private readonly RadioButton  _modeF;
 
     // Hotkey controls
     private readonly CheckBox     _useCustomHotkey;
@@ -30,7 +33,7 @@ public sealed class ApiKeyForm : Form
         MaximizeBox     = false;
         MinimizeBox     = false;
         StartPosition   = FormStartPosition.CenterScreen;
-        ClientSize      = new Size(420, 400);  // Increased height for hotkey controls
+        ClientSize      = new Size(420, 466);  // Extra height for 3 new generation modes
 
         var s = SettingsManager.Load();
 
@@ -55,36 +58,42 @@ public sealed class ApiKeyForm : Form
         _modeA = new RadioButton { Text = "A — 物品命名（3-6字，含卓越/龙王等词根）", Left = 20, Top = 180, Width = 380, Checked = s.CurrentMode == GenerationMode.ItemName };
         _modeB = new RadioButton { Text = "B — 技能命名（3-6字，动感有力）",           Left = 20, Top = 202, Width = 380, Checked = s.CurrentMode == GenerationMode.SkillName };
         _modeC = new RadioButton { Text = "C — 物品描述（一句话，30字内，史诗感）",   Left = 20, Top = 224, Width = 380, Checked = s.CurrentMode == GenerationMode.ItemDescription };
-        Controls.AddRange(new Control[] { _modeA, _modeB, _modeC });
+        _modeD = new RadioButton { Text = "D — 背景故事（80-150字，史诗传说）",       Left = 20, Top = 246, Width = 380, Checked = s.CurrentMode == GenerationMode.BackgroundStory };
+        _modeE = new RadioButton { Text = "E — 活动说明（40-80字，活动公告）",         Left = 20, Top = 268, Width = 380, Checked = s.CurrentMode == GenerationMode.ActivityDescription };
+        _modeF = new RadioButton { Text = "F — 功能开启说明（30-60字，新功能引导）",   Left = 20, Top = 290, Width = 380, Checked = s.CurrentMode == GenerationMode.FeatureUnlockGuide };
+        Controls.AddRange(new Control[] { _modeA, _modeB, _modeC, _modeD, _modeE, _modeF });
 
         // ── Hotkey Configuration ──────────────────────────────────────────────
-        Controls.Add(new Label { Text = "快捷键设置:", Left = 12, Top = 256, AutoSize = true });
+        Controls.Add(new Label { Text = "快捷键设置:", Left = 12, Top = 322, AutoSize = true });
 
-        _useCustomHotkey = new CheckBox { Text = "使用自定义快捷键", Left = 20, Top = 274, Width = 150, Checked = s.UseCustomHotkey };
+        _useCustomHotkey = new CheckBox { Text = "使用自定义快捷键", Left = 20, Top = 340, Width = 150, Checked = s.UseCustomHotkey };
         _useCustomHotkey.CheckedChanged += OnUseCustomHotkeyChanged;
         Controls.Add(_useCustomHotkey);
 
         // Modifier checkboxes
-        _ctrlCheck = new CheckBox { Text = "Ctrl", Left = 40, Top = 296, Width = 60, Checked = s.HotkeyModifiers.HasFlag(HotkeyModifier.Control), Enabled = s.UseCustomHotkey };
-        _altCheck = new CheckBox { Text = "Alt", Left = 110, Top = 296, Width = 50, Checked = s.HotkeyModifiers.HasFlag(HotkeyModifier.Alt), Enabled = s.UseCustomHotkey };
-        _shiftCheck = new CheckBox { Text = "Shift", Left = 170, Top = 296, Width = 60, Checked = s.HotkeyModifiers.HasFlag(HotkeyModifier.Shift), Enabled = s.UseCustomHotkey };
-        _winCheck = new CheckBox { Text = "Win", Left = 240, Top = 296, Width = 50, Checked = s.HotkeyModifiers.HasFlag(HotkeyModifier.Win), Enabled = s.UseCustomHotkey };
+        _ctrlCheck = new CheckBox { Text = "Ctrl", Left = 40, Top = 362, Width = 60, Checked = s.HotkeyModifiers.HasFlag(HotkeyModifier.Control), Enabled = s.UseCustomHotkey };
+        _altCheck = new CheckBox { Text = "Alt", Left = 110, Top = 362, Width = 50, Checked = s.HotkeyModifiers.HasFlag(HotkeyModifier.Alt), Enabled = s.UseCustomHotkey };
+        _shiftCheck = new CheckBox { Text = "Shift", Left = 170, Top = 362, Width = 60, Checked = s.HotkeyModifiers.HasFlag(HotkeyModifier.Shift), Enabled = s.UseCustomHotkey };
+        _winCheck = new CheckBox { Text = "Win", Left = 240, Top = 362, Width = 50, Checked = s.HotkeyModifiers.HasFlag(HotkeyModifier.Win), Enabled = s.UseCustomHotkey };
         Controls.AddRange(new Control[] { _ctrlCheck, _altCheck, _shiftCheck, _winCheck });
 
         // Key selection
-        Controls.Add(new Label { Text = "+", Left = 300, Top = 299, AutoSize = true });
-        _keyCombo = new ComboBox { Left = 320, Top = 296, Width = 80, Enabled = s.UseCustomHotkey, DropDownStyle = ComboBoxStyle.DropDownList };
+        Controls.Add(new Label { Text = "+", Left = 300, Top = 365, AutoSize = true });
+        _keyCombo = new ComboBox { Left = 320, Top = 362, Width = 80, Enabled = s.UseCustomHotkey, DropDownStyle = ComboBoxStyle.DropDownList };
         PopulateKeyCombo();
         _keyCombo.SelectedItem = s.HotkeyKeyName;
         Controls.Add(_keyCombo);
 
         // ── Buttons ───────────────────────────────────────────────────────────
-        var saveBtn = new Button { Text = "保存", Left = 228, Top = 338, Width = 84, DialogResult = DialogResult.OK };
+        var saveBtn = new Button { Text = "保存", Left = 228, Top = 404, Width = 84, DialogResult = DialogResult.OK };
         saveBtn.Click += (_, _) =>
         {
             var mode = _modeA.Checked ? GenerationMode.ItemName
                      : _modeB.Checked ? GenerationMode.SkillName
-                     : GenerationMode.ItemDescription;
+                     : _modeC.Checked ? GenerationMode.ItemDescription
+                     : _modeD.Checked ? GenerationMode.BackgroundStory
+                     : _modeE.Checked ? GenerationMode.ActivityDescription
+                     : GenerationMode.FeatureUnlockGuide;
 
             var modifiers = HotkeyModifier.None;
             if (_ctrlCheck.Checked) modifiers |= HotkeyModifier.Control;
@@ -106,7 +115,7 @@ public sealed class ApiKeyForm : Form
             });
         };
 
-        var cancelBtn = new Button { Text = "取消", Left = 324, Top = 338, Width = 84, DialogResult = DialogResult.Cancel };
+        var cancelBtn = new Button { Text = "取消", Left = 324, Top = 404, Width = 84, DialogResult = DialogResult.Cancel };
 
         AcceptButton = saveBtn;
         CancelButton = cancelBtn;

@@ -13,11 +13,11 @@
   "project": {
     "version": "1.0.0",
     "restore": {
-      "projectUniqueName": "D:\\translater\\LiteTrans.csproj",
+      "projectUniqueName": "E:\\FREE_immersivetranslate\\LiteTrans.csproj",
       "projectName": "LiteTrans",
-      "projectPath": "D:\\translater\\LiteTrans.csproj",
+      "projectPath": "E:\\FREE_immersivetranslate\\LiteTrans.csproj",
       "packagesPath": "C:\\Users\\wxg66\\.nuget\\packages\\",
-      "outputPath": "D:\\translater\\obj\\",
+      "outputPath": "E:\\FREE_immersivetranslate\\obj\\",
       "projectStyle": "PackageReference",
       "configFilePaths": [
         "C:\\Users\\wxg66\\AppData\\Roaming\\NuGet\\NuGet.Config"

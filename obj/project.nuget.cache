@@ -1,8 +1,8 @@
 {
   "version": 2,
-  "dgSpecHash": "66+49zgHSf4=",
+  "dgSpecHash": "uJwtGCLqosk=",
   "success": true,
-  "projectFilePath": "D:\\translater\\LiteTrans.csproj",
+  "projectFilePath": "e:\\FREE_immersivetranslate\\LiteTrans.csproj",
   "expectedPackageFiles": [
     "C:\\Users\\wxg66\\.nuget\\packages\\microsoft.netcore.app.ref\\6.0.36\\microsoft.netcore.app.ref.6.0.36.nupkg.sha512",
     "C:\\Users\\wxg66\\.nuget\\packages\\microsoft.windowsdesktop.app.ref\\6.0.36\\microsoft.windowsdesktop.app.ref.6.0.36.nupkg.sha512",

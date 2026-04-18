@@ -1,17 +1,17 @@
 {
   "format": 1,
   "restore": {
-    "D:\\translater\\LiteTrans.csproj": {}
+    "e:\\FREE_immersivetranslate\\LiteTrans.csproj": {}
   },
   "projects": {
-    "D:\\translater\\LiteTrans.csproj": {
+    "e:\\FREE_immersivetranslate\\LiteTrans.csproj": {
       "version": "1.0.0",
       "restore": {
-        "projectUniqueName": "D:\\translater\\LiteTrans.csproj",
+        "projectUniqueName": "e:\\FREE_immersivetranslate\\LiteTrans.csproj",
         "projectName": "LiteTrans",
-        "projectPath": "D:\\translater\\LiteTrans.csproj",
+        "projectPath": "e:\\FREE_immersivetranslate\\LiteTrans.csproj",
         "packagesPath": "C:\\Users\\wxg66\\.nuget\\packages\\",
-        "outputPath": "D:\\translater\\obj\\",
+        "outputPath": "e:\\FREE_immersivetranslate\\obj\\",
         "projectStyle": "PackageReference",
         "configFilePaths": [
           "C:\\Users\\wxg66\\AppData\\Roaming\\NuGet\\NuGet.Config"

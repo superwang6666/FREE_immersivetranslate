@@ -6,9 +6,12 @@ namespace LiteTrans;
 
 public enum GenerationMode
 {
-    ItemName        = 0,  // A: 物品命名
-    SkillName       = 1,  // B: 技能命名
-    ItemDescription = 2,  // C: 物品描述
+    ItemName           = 0,  // A: 物品命名
+    SkillName          = 1,  // B: 技能命名
+    ItemDescription    = 2,  // C: 物品描述
+    BackgroundStory    = 3,  // D: 背景故事
+    ActivityDescription = 4, // E: 活动说明
+    FeatureUnlockGuide = 5,  // F: 功能开启说明
 }
 
 public record AppSettings
